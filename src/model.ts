@@ -237,6 +237,27 @@ export function buildVaultModel(
 
   const specSources: SortingSpecSource[] = [];
   for (const file of files.values()) {
+    if (options.sourceNoteMode === "obsidian") {
+      const parentName = file.sourcePath.split("/").at(-2) ?? "";
+      const index = options.indexNoteNameForFolderNotes ?? "index";
+      const additional = options.additionalSortspecFile ?? "";
+      const selected =
+        file.fileName === "sortspec.md" ||
+        file.fileName === "sortspec.md.md" ||
+        file.basename === parentName ||
+        file.basename === index ||
+        file.fileName === index ||
+        (additional &&
+          [
+            file.basename,
+            file.fileName,
+            file.sourcePath,
+            file.sourcePath.replace(/\.md$/i, ""),
+          ].includes(additional)) ||
+        file.slug === "index" ||
+        file.slug.endsWith("/index");
+      if (!selected) continue;
+    }
     const rawSpec = ownValue(file.frontmatter, options.specProperty);
     if (rawSpec === undefined || rawSpec === null) continue;
     if (typeof rawSpec !== "string") {

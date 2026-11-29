@@ -92,8 +92,6 @@ describe("Quartz plugin", () => {
 
     const plugin = CustomFileExplorerSortingSupport({
       articleNavigation: true,
-      previousArticleProperty: "FallbackPrevious",
-      nextArticleProperty: "FallbackNext",
     });
     const ctx = { argv: { output, directory } } as BuildCtx;
     const resources = { css: [], js: [], additionalHead: [] } as StaticResources;

@@ -12,6 +12,16 @@ export type {
 } from "./quartz";
 
 export interface CustomFileExplorerSortingOptions {
+  /** Preserve all-note discovery by default; opt into Obsidian source-note selection. */
+  sourceNoteMode?: "all" | "obsidian";
+  indexNoteNameForFolderNotes?: string;
+  additionalSortspecFile?: string;
+  /** Use a validated book panel icon only when no explicit icon metadata exists. */
+  bookPanelIcons?: boolean;
+  /** Explicit mode uses the configured article keys, including default names. */
+  articleKeySource?: "auto" | "explicit";
+  /** Content-relative Article Navigator configuration path for custom vault config directories. */
+  articleSettingsPath?: string;
   /** Frontmatter property containing SebastianMC's sorting specification. */
   specProperty: string;
   /** Numeric frontmatter property used as Quartz's bookmark-order equivalent. */

@@ -1,12 +1,16 @@
 import { cp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const integrationRoot = path.join(repositoryRoot, ".integration");
-const quartzRoot = path.join(integrationRoot, "quartz");
-const sortingPluginRoot = path.join(integrationRoot, "quartz-custom-file-explorer-sorting");
+const preparedHost = process.env.QUARTZ_INTEGRATION_HOST;
+const quartzRoot = preparedHost ? path.resolve(preparedHost) : path.join(integrationRoot, "quartz");
+const sortingPluginRoot = preparedHost
+  ? repositoryRoot
+  : path.join(integrationRoot, "quartz-custom-file-explorer-sorting");
 const localRootBooksRoot = process.env.ROOT_BOOKS_PATH
   ? path.resolve(process.env.ROOT_BOOKS_PATH)
   : undefined;
@@ -50,6 +54,18 @@ function run(command, args, cwd) {
 }
 
 async function cloneQuartz() {
+  if (preparedHost) {
+    if (!localRootBooksRoot)
+      throw new Error("A prepared integration host requires ROOT_BOOKS_PATH.");
+    if (
+      (await readFile(path.join(quartzRoot, ".sorting-integration-host"), "utf8")).trim() !==
+      "disposable"
+    )
+      throw new Error("Prepared host is not explicitly marked disposable.");
+    await readFile(path.join(quartzRoot, "quartz", "bootstrap-cli.mjs"), "utf8");
+    await readFile(path.join(quartzRoot, "package.json"), "utf8");
+    return;
+  }
   await rm(integrationRoot, { recursive: true, force: true });
   await mkdir(integrationRoot, { recursive: true });
   await run(
@@ -69,11 +85,36 @@ async function prepareVault() {
 }
 
 async function prepareSortingPlugin() {
+  if (preparedHost) return;
   await symlink(
     repositoryRoot,
     sortingPluginRoot,
     process.platform === "win32" ? "junction" : "dir",
   );
+}
+
+async function prepareHostMarkdown() {
+  if (!preparedHost) return;
+  // A prepared minimal host may omit stock Markdown/link/Backlinks plugins.
+  // The full fixture asserts those surfaces as well as the emitted manifest.
+  const yaml = createRequire(path.join(quartzRoot, "package.json"))("yaml");
+  const configPath = path.join(quartzRoot, "quartz.config.yaml");
+  const config = yaml.parse(await readFile(configPath, "utf8"));
+  for (const name of ["obsidian-flavored-markdown", "crawl-links", "backlinks"]) {
+    const source = `@quartz-community/${name}`;
+    if (!config.plugins.some((entry) => entry.source === source))
+      config.plugins.push({
+        source,
+        enabled: true,
+        order: name === "obsidian-flavored-markdown" ? 10 : 30,
+        ...(name === "backlinks" ? { layout: { position: "right", priority: 40 } } : {}),
+      });
+    if (name === "crawl-links") {
+      const entry = config.plugins.find((entry) => entry.source === source);
+      entry.options = { ...entry.options, markdownLinkResolution: "shortest" };
+    }
+  }
+  await writeFile(configPath, yaml.stringify(config));
 }
 
 async function prepareRootBooks() {
@@ -112,13 +153,7 @@ async function enableArticleNavigation() {
   if (!block.includes("articleNavigation: false")) {
     throw new Error("Sorting plugin did not expose the articleNavigation option");
   }
-  const configured = block
-    .replace("articleNavigation: false", "articleNavigation: true")
-    .replace(
-      "previousArticleProperty: PreviousArticle",
-      "previousArticleProperty: FallbackPrevious",
-    )
-    .replace("nextArticleProperty: NextArticle", "nextArticleProperty: FallbackNext");
+  const configured = block.replace("articleNavigation: false", "articleNavigation: true");
   await writeFile(
     configPath,
     `${config.slice(0, pluginStart)}${configured}${config.slice(pluginEnd)}`,
@@ -382,9 +417,16 @@ await rm(outputRoot, { recursive: true, force: true });
 await mkdir(outputRoot, { recursive: true });
 await prepareVault();
 await prepareSortingPlugin();
-await run("npm", ["ci", "--no-audit", "--no-fund"], quartzRoot);
+if (preparedHost) {
+  await quartz("plugin", "remove", "quartz-root-books-workspace");
+  await quartz("plugin", "remove", "quartz-exerciser-plugin");
+  await quartz("plugin", "remove", "quartz-custom-file-explorer-sorting");
+} else {
+  await run("npm", ["ci", "--no-audit", "--no-fund"], quartzRoot);
+}
 await quartz("plugin", "add", sortingPluginRoot);
 await quartz("plugin", "enable", "quartz-custom-file-explorer-sorting");
+await prepareHostMarkdown();
 await enableArticleNavigation();
 await setQuartzBaseUrl(withoutRootBooksBaseDir);
 await quartz("build", "--output", withoutRootBooks, "--baseDir", withoutRootBooksBaseDir);
