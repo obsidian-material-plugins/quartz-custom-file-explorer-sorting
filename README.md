@@ -2,6 +2,13 @@
 
 Use the same `sorting-spec` frontmatter in Obsidian and on a Quartz 5 site.
 
+The draft `custom-sort-adapter/v1` describes this setting for compatible-plugin
+discovery. Its multiline rules use SebastianMC's upstream grammar and targeted
+folder precedence. The schema validates string shape; the upstream parser
+validates syntax. The Obsidian plugin's own index/additional source-note settings
+must match your settings-note filenames. No neutral filename-record support or
+Obsidian companion API is implied by the listing.
+
 This plugin reads the syntax from SebastianMC's [Custom File Explorer Sorting](https://github.com/SebastianMC/obsidian-custom-sort) plugin. It applies those rules to Quartz's stock Explorer, folder-page directory overviews, and Backlinks lists, and exposes the same ordering to compatible navigation plugins such as [Quartz Root Books Workspace](https://github.com/obsidian-material-plugins/quartz-root-books-workspace).
 
 Compatibility with other plugins is defined by the shared [`navigation-sorting/v1` contract](https://github.com/obsidian-material-plugins/plugin-contracts/tree/main/contracts/navigation-sorting/v1). Implementations release independently; matching package versions are not required.
@@ -86,8 +93,8 @@ plugins:
 | `bookmarksOrderProperty`  | `bookmarks-order` | Positive numeric property used for bookmark ordering and bookmark groups.         |
 | `iconProperty`            | `icon`            | Top-level frontmatter property used by `with-icon:` groups.                       |
 | `articleNavigation`       | `false`           | Replace Previous/Next-property backlinks with navigation cards below the article. |
-| `previousArticleProperty` | `PreviousArticle` | Previous-link fallback property when Article Navigator settings cannot be read.   |
-| `nextArticleProperty`     | `NextArticle`     | Next-link fallback property when Article Navigator settings cannot be read.       |
+| `previousArticleProperty` | `PreviousArticle` | Configured Previous key; nondefault values override legacy detection.             |
+| `nextArticleProperty`     | `NextArticle`     | Configured Next key; nondefault values override legacy detection.                 |
 
 Backlinks are always reordered to match the hierarchical Explorer order. Set
 `articleNavigation: true` to additionally replace backlinks created by the
@@ -138,3 +145,34 @@ Release tags equal the package version without a leading `v`.
 ## License
 
 GPL-3.0-only. The package bundles parser code from Custom File Explorer Sorting; attribution and the pinned revision are recorded in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Portable inputs and precedence
+
+Explicit nondefault `previousArticleProperty` and `nextArticleProperty` values
+win over Article Navigator detection. Set `articleKeySource: explicit` to force
+the configured keys even when they equal the default names. Automatic defaults
+retain legacy detection. `articleSettingsPath` may select a content-relative
+configuration file under a custom vault config directory. Escaping paths and
+oversized or malformed settings fail visibly.
+
+A staging host may pass its authored content directory through the build-only
+`QUARTZ_SOURCE_CONTENT_DIRECTORY` environment variable. The adapter reads only
+the selected Article Navigator settings file inside that root; no configuration
+is copied into public content. `QUARTZ_SETTINGS_NOTE_RECORD_PATH` identifies a
+custom config directory for the default lookup.
+
+`sourceNoteMode: all` preserves discovery in every published note. Opt into
+`sourceNoteMode: obsidian` to select `sortspec.md`, same-name folder notes,
+`indexNoteNameForFolderNotes`, and `additionalSortspecFile`, plus canonical staged
+index routes. Keep these selectors aligned with Obsidian. The upstream grammar
+is unchanged.
+
+`bookPanelIcons: true` optionally uses a validated `panel.icon`/`panel.accent`
+block when explicit icon metadata is absent. Lucide prefixes are normalized for
+`with-icon` rules; no duplicate top-level property is written. Obsidian Custom
+Sort gets icons from the `obsidian-icon-folder` provider, so passive book
+decoration alone does not imply that upstream icon source exists.
+
+Sorting hides affect navigation only. Publication filtering remains a Quartz
+responsibility. The book library's own collection sort and the sidebar's optional
+navigation service are different surfaces with independent fallback controls.

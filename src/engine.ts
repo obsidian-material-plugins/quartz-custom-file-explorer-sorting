@@ -100,6 +100,16 @@ export function normalizeOptions(value: unknown): CustomFileExplorerSortingOptio
       : defaultOptions[key];
   };
   return {
+    ...(ownValue(value, "sourceNoteMode") === "obsidian"
+      ? { sourceNoteMode: "obsidian" as const }
+      : {}),
+    ...(typeof ownValue(value, "indexNoteNameForFolderNotes") === "string"
+      ? { indexNoteNameForFolderNotes: ownValue(value, "indexNoteNameForFolderNotes") as string }
+      : {}),
+    ...(typeof ownValue(value, "additionalSortspecFile") === "string"
+      ? { additionalSortspecFile: ownValue(value, "additionalSortspecFile") as string }
+      : {}),
+    ...(ownValue(value, "bookPanelIcons") === true ? { bookPanelIcons: true } : {}),
     specProperty: normalizeKey("specProperty"),
     bookmarksOrderProperty: normalizeKey("bookmarksOrderProperty"),
     iconProperty: normalizeKey("iconProperty"),
@@ -107,6 +117,12 @@ export function normalizeOptions(value: unknown): CustomFileExplorerSortingOptio
       typeof ownValue(value, "articleNavigation") === "boolean"
         ? ownValue(value, "articleNavigation") === true
         : defaultOptions.articleNavigation,
+    ...(ownValue(value, "articleKeySource") === "explicit"
+      ? { articleKeySource: "explicit" as const }
+      : {}),
+    ...(typeof ownValue(value, "articleSettingsPath") === "string"
+      ? { articleSettingsPath: ownValue(value, "articleSettingsPath") as string }
+      : {}),
     previousArticleProperty: normalizeKey("previousArticleProperty"),
     nextArticleProperty: normalizeKey("nextArticleProperty"),
   };
@@ -184,7 +200,31 @@ function iconName(
   options: CustomFileExplorerSortingOptions,
 ): string | undefined {
   const direct = ownValue(metadata, options.iconProperty);
-  return typeof direct === "string" && direct.length > 0 ? direct : undefined;
+  if (typeof direct === "string" && direct.length > 0) return direct;
+  if (!options.bookPanelIcons) return undefined;
+  const raw = ownValue(metadata, "panel");
+  let panel: unknown;
+  if (typeof raw === "string") {
+    const lines = raw.trimEnd().split(/\r?\n/);
+    if (lines.length !== 2) return undefined;
+    const iconLine = lines.find((line) => /^icon: lucide:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(line));
+    const accentLine = lines.find((line) =>
+      /^accent: (?:#[a-fA-F0-9]{6}|"#[a-fA-F0-9]{6}"|'#[a-fA-F0-9]{6}')$/.test(line),
+    );
+    if (!iconLine || !accentLine) return undefined;
+    panel = { icon: iconLine.slice("icon: ".length) };
+  } else {
+    if (
+      typeof ownValue(raw, "accent") !== "string" ||
+      !/^#[a-fA-F0-9]{6}$/.test(ownValue(raw, "accent") as string)
+    )
+      return undefined;
+    panel = raw;
+  }
+  const icon = ownValue(panel, "icon");
+  return typeof icon === "string" && /^lucide:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(icon)
+    ? icon.slice("lucide:".length)
+    : undefined;
 }
 
 function regexMatch(

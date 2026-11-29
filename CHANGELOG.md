@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+- Apply the configured portable sorting rules to Quartz navigation, including
+  explicit or authored article ordering keys. Preserve standalone navigation
+  when the sorting capability is unavailable.
+
 ## 0.14.2
 
 ### Fixed
@@ -114,6 +120,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+- Preserve custom article keys through staging, give explicit mappings precedence, validate configuration reads and add optional Obsidian source-note selection and book-panel icon mapping.
+
+- Declared the draft Custom Sort settings adapter for discovery while retaining
+  upstream grammar ownership and the independent navigation runtime contract.
 
 ### Added
 

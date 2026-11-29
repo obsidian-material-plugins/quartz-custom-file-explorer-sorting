@@ -1,6 +1,6 @@
 {
   "name": "@obsidian-material-plugins/quartz-custom-file-explorer-sorting",
-  "version": "0.14.2",
+  "version": "0.15.0",
   "description": "Use Obsidian Custom File Explorer Sorting specifications across Quartz navigation and backlinks.",
   "type": "module",
   "license": "GPL-3.0-only",
@@ -11,6 +11,7 @@
     "url": "git+https://github.com/obsidian-material-plugins/quartz-custom-file-explorer-sorting.git"
   },
   "pluginContracts": {
+    "custom-sort-adapter": 1,
     "navigation-sorting": 1
   },
   "keywords": [
@@ -99,7 +100,7 @@
       "backlinks"
     ],
     "category": "emitter",
-    "version": "0.14.2",
+    "version": "0.15.0",
     "quartzVersion": ">=5.0.0",
     "dependencies": [],
     "defaultOrder": 35,
@@ -130,6 +131,32 @@
       },
       "nextArticleProperty": {
         "type": "string"
+      },
+      "articleKeySource": {
+        "type": "enum",
+        "values": [
+          "auto",
+          "explicit"
+        ]
+      },
+      "articleSettingsPath": {
+        "type": "string"
+      },
+      "sourceNoteMode": {
+        "type": "enum",
+        "values": [
+          "all",
+          "obsidian"
+        ]
+      },
+      "indexNoteNameForFolderNotes": {
+        "type": "string"
+      },
+      "additionalSortspecFile": {
+        "type": "string"
+      },
+      "bookPanelIcons": {
+        "type": "boolean"
       }
     }
   },

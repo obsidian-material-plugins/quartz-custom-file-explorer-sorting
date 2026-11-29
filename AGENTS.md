@@ -26,6 +26,12 @@ This package brings SebastianMC Custom File Explorer Sorting specifications to Q
 - `scripts/run-quartz-integration.mjs` must build the bundled vault against Quartz 5 both without and with Quartz Root Books Workspace, verify both outputs, and leave publishable artifacts under ignored `integration-output/`.
 - Use normal Quartz plugin-manager commands in integration fixtures. Do not edit host `.quartz/plugins/` output directly.
 
+For offline/local host verification, `QUARTZ_INTEGRATION_HOST` may select an
+already prepared disposable host with `.sorting-integration-host` containing
+`disposable`. This mode replaces its content/configuration and requires
+`ROOT_BOOKS_PATH`; never point it at a maintained vault. It skips cloning/npm
+installation and still uses the public CLI for plugin replacement.
+
 ## Upstream compatibility
 
 - Support the whole grammar exposed by the pinned upstream parser, not a selected subset.

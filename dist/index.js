@@ -1,5 +1,5 @@
 import { createRequire } from 'module';
-import fs2 from 'fs/promises';
+import fs from 'fs/promises';
 import path from 'path';
 
 createRequire(import.meta.url);
@@ -176,6 +176,18 @@ function buildVaultModel(values, options) {
   }
   const specSources = [];
   for (const file of files.values()) {
+    if (options.sourceNoteMode === "obsidian") {
+      const parentName = file.sourcePath.split("/").at(-2) ?? "";
+      const index = options.indexNoteNameForFolderNotes ?? "index";
+      const additional = options.additionalSortspecFile ?? "";
+      const selected = file.fileName === "sortspec.md" || file.fileName === "sortspec.md.md" || file.basename === parentName || file.basename === index || file.fileName === index || additional && [
+        file.basename,
+        file.fileName,
+        file.sourcePath,
+        file.sourcePath.replace(/\.md$/i, "")
+      ].includes(additional) || file.slug === "index" || file.slug.endsWith("/index");
+      if (!selected) continue;
+    }
     const rawSpec = ownValue(file.frontmatter, options.specProperty);
     if (rawSpec === void 0 || rawSpec === null) continue;
     if (typeof rawSpec !== "string") {
@@ -300,24 +312,35 @@ async function resolveArticleNavigationProperties(ctx, options) {
     previous: options.previousArticleProperty,
     next: options.nextArticleProperty
   };
-  const contentDirectory = ctx.argv?.directory;
-  if (typeof contentDirectory !== "string" || contentDirectory.trim().length === 0) return fallback;
+  const explicitPrevious = options.articleKeySource === "explicit" || fallback.previous !== "PreviousArticle";
+  const explicitNext = options.articleKeySource === "explicit" || fallback.next !== "NextArticle";
+  if (explicitPrevious && explicitNext) return fallback;
+  const contentDirectory = process.env.QUARTZ_SOURCE_CONTENT_DIRECTORY || ctx.argv?.directory;
+  if (typeof contentDirectory !== "string" || !contentDirectory.trim()) return fallback;
+  const conventionPath = process.env.QUARTZ_SETTINGS_NOTE_RECORD_PATH;
+  const configDirectory = conventionPath ? path.posix.dirname(conventionPath) : ".obsidian";
+  const relative = options.articleSettingsPath ?? `${configDirectory}/plugins/article-navigator/data.json`;
+  if (/[\\:]/.test(relative) || relative.split("/").some((part) => !part || part === "." || part === ".."))
+    throw new Error("Article Navigator settings path must stay inside the content root.");
+  const root = await fs.realpath(contentDirectory);
+  let raw;
   try {
-    const settingsPath = path.resolve(
-      contentDirectory,
-      ".obsidian",
-      "plugins",
-      "article-navigator",
-      "data.json"
-    );
-    const parsed = JSON.parse(await fs2.readFile(settingsPath, "utf8"));
-    return {
-      previous: nonEmptyString(ownValue(parsed, "previousKey")) ?? fallback.previous,
-      next: nonEmptyString(ownValue(parsed, "nextKey")) ?? fallback.next
-    };
-  } catch {
-    return fallback;
+    const settingsPath = await fs.realpath(path.resolve(root, ...relative.split("/")));
+    const inside = path.relative(root, settingsPath);
+    if (!inside || inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside))
+      throw new Error("Article Navigator settings resolve outside the content root.");
+    if ((await fs.stat(settingsPath)).size > 65536)
+      throw new Error("Article Navigator settings exceed 64 KiB.");
+    raw = await fs.readFile(settingsPath, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return fallback;
+    throw error;
   }
+  const parsed = JSON.parse(raw);
+  return {
+    previous: explicitPrevious ? fallback.previous : nonEmptyString(ownValue(parsed, "previousKey")) ?? fallback.previous,
+    next: explicitNext ? fallback.next : nonEmptyString(ownValue(parsed, "nextKey")) ?? fallback.next
+  };
 }
 function buildArticleNavigationManifest(allFiles, options, properties, content = []) {
   const model = buildVaultModel(allFiles, options);
@@ -2261,10 +2284,16 @@ function normalizeOptions(value) {
     return typeof candidate === "string" && candidate.trim().length > 0 ? candidate.trim() : defaultOptions[key];
   };
   return {
+    ...ownValue(value, "sourceNoteMode") === "obsidian" ? { sourceNoteMode: "obsidian" } : {},
+    ...typeof ownValue(value, "indexNoteNameForFolderNotes") === "string" ? { indexNoteNameForFolderNotes: ownValue(value, "indexNoteNameForFolderNotes") } : {},
+    ...typeof ownValue(value, "additionalSortspecFile") === "string" ? { additionalSortspecFile: ownValue(value, "additionalSortspecFile") } : {},
+    ...ownValue(value, "bookPanelIcons") === true ? { bookPanelIcons: true } : {},
     specProperty: normalizeKey("specProperty"),
     bookmarksOrderProperty: normalizeKey("bookmarksOrderProperty"),
     iconProperty: normalizeKey("iconProperty"),
     articleNavigation: typeof ownValue(value, "articleNavigation") === "boolean" ? ownValue(value, "articleNavigation") === true : defaultOptions.articleNavigation,
+    ...ownValue(value, "articleKeySource") === "explicit" ? { articleKeySource: "explicit" } : {},
+    ...typeof ownValue(value, "articleSettingsPath") === "string" ? { articleSettingsPath: ownValue(value, "articleSettingsPath") } : {},
     previousArticleProperty: normalizeKey("previousArticleProperty"),
     nextArticleProperty: normalizeKey("nextArticleProperty")
   };
@@ -2317,7 +2346,26 @@ function bookmarkOrder(metadata, options) {
 }
 function iconName(metadata, options) {
   const direct = ownValue(metadata, options.iconProperty);
-  return typeof direct === "string" && direct.length > 0 ? direct : void 0;
+  if (typeof direct === "string" && direct.length > 0) return direct;
+  if (!options.bookPanelIcons) return void 0;
+  const raw = ownValue(metadata, "panel");
+  let panel;
+  if (typeof raw === "string") {
+    const lines = raw.trimEnd().split(/\r?\n/);
+    if (lines.length !== 2) return void 0;
+    const iconLine = lines.find((line) => /^icon: lucide:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(line));
+    const accentLine = lines.find(
+      (line) => /^accent: (?:#[a-fA-F0-9]{6}|"#[a-fA-F0-9]{6}"|'#[a-fA-F0-9]{6}')$/.test(line)
+    );
+    if (!iconLine || !accentLine) return void 0;
+    panel = { icon: iconLine.slice("icon: ".length) };
+  } else {
+    if (typeof ownValue(raw, "accent") !== "string" || !/^#[a-fA-F0-9]{6}$/.test(ownValue(raw, "accent")))
+      return void 0;
+    panel = raw;
+  }
+  const icon = ownValue(panel, "icon");
+  return typeof icon === "string" && /^lucide:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(icon) ? icon.slice("lucide:".length) : void 0;
 }
 function regexMatch(expression, value) {
   expression.regex.lastIndex = 0;
@@ -2736,8 +2784,8 @@ async function emitManifest(ctx, content, options) {
     );
   }
   const outputPath = path.join(ctx.argv.output, ...EXPLORER_MANIFEST_PATH.split("/"));
-  await fs2.mkdir(path.dirname(outputPath), { recursive: true });
-  await fs2.writeFile(outputPath, `${JSON.stringify(manifest)}
+  await fs.mkdir(path.dirname(outputPath), { recursive: true });
+  await fs.writeFile(outputPath, `${JSON.stringify(manifest)}
 `, "utf8");
   return [outputPath.replace(/\\/g, "/")];
 }

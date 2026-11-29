@@ -141,25 +141,44 @@ export async function resolveArticleNavigationProperties(
     previous: options.previousArticleProperty,
     next: options.nextArticleProperty,
   };
-  const contentDirectory = ctx.argv?.directory;
-  if (typeof contentDirectory !== "string" || contentDirectory.trim().length === 0) return fallback;
-
+  const explicitPrevious =
+    options.articleKeySource === "explicit" || fallback.previous !== "PreviousArticle";
+  const explicitNext = options.articleKeySource === "explicit" || fallback.next !== "NextArticle";
+  if (explicitPrevious && explicitNext) return fallback;
+  const contentDirectory = process.env.QUARTZ_SOURCE_CONTENT_DIRECTORY || ctx.argv?.directory;
+  if (typeof contentDirectory !== "string" || !contentDirectory.trim()) return fallback;
+  const conventionPath = process.env.QUARTZ_SETTINGS_NOTE_RECORD_PATH;
+  const configDirectory = conventionPath ? path.posix.dirname(conventionPath) : ".obsidian";
+  const relative =
+    options.articleSettingsPath ?? `${configDirectory}/plugins/article-navigator/data.json`;
+  if (
+    /[\\:]/.test(relative) ||
+    relative.split("/").some((part) => !part || part === "." || part === "..")
+  )
+    throw new Error("Article Navigator settings path must stay inside the content root.");
+  const root = await fs.realpath(contentDirectory);
+  let raw: string;
   try {
-    const settingsPath = path.resolve(
-      contentDirectory,
-      ".obsidian",
-      "plugins",
-      "article-navigator",
-      "data.json",
-    );
-    const parsed = JSON.parse(await fs.readFile(settingsPath, "utf8")) as unknown;
-    return {
-      previous: nonEmptyString(ownValue(parsed, "previousKey")) ?? fallback.previous,
-      next: nonEmptyString(ownValue(parsed, "nextKey")) ?? fallback.next,
-    };
-  } catch {
-    return fallback;
+    const settingsPath = await fs.realpath(path.resolve(root, ...relative.split("/")));
+    const inside = path.relative(root, settingsPath);
+    if (!inside || inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside))
+      throw new Error("Article Navigator settings resolve outside the content root.");
+    if ((await fs.stat(settingsPath)).size > 65536)
+      throw new Error("Article Navigator settings exceed 64 KiB.");
+    raw = await fs.readFile(settingsPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return fallback;
+    throw error;
   }
+  const parsed: unknown = JSON.parse(raw);
+  return {
+    previous: explicitPrevious
+      ? fallback.previous
+      : (nonEmptyString(ownValue(parsed, "previousKey")) ?? fallback.previous),
+    next: explicitNext
+      ? fallback.next
+      : (nonEmptyString(ownValue(parsed, "nextKey")) ?? fallback.next),
+  };
 }
 
 export function buildArticleNavigationManifest(
